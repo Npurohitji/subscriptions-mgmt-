@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Fee Tracker (DD/MM/YYYY)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(229, 231, 235, 0.5);
+        }
+        /* Custom scrollbar for summary dashboard */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-900">
+
+    <div class="max-w-5xl mx-auto px-4 py-12">
+        <!-- Header -->
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-extrabold text-slate-800 tracking-tight mb-2">Student Fee Manager</h1>
+            <p class="text-slate-500">Organize subscriptions by DD/MM/YYYY format</p>
+        </header>
+
+        <!-- Summary Statistics Dashboard -->
+        <div id="statsDashboard" class="mb-8 hidden">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <!-- Total Students Card -->
+                <div class="glass-card p-6 rounded-2xl shadow-sm border-l-4 border-l-blue-600 flex flex-col justify-center">
+                    <span class="text-slate-500 text-xs font-bold uppercase tracking-wider">Total Students</span>
+                    <span id="totalStudentsCount" class="text-3xl font-black text-slate-800">0</span>
+                </div>
+                <!-- Billing Days Log -->
+                <div class="md:col-span-3 glass-card p-6 rounded-2xl shadow-sm overflow-hidden">
+                    <span class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-3 block">Billing Log (Day-wise Breakdown)</span>
+                    <div id="daysLogContainer" class="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
+                        <!-- Individual day counts will appear here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Form Section -->
+            <div class="lg:col-span-1">
+                <div class="glass-card p-6 rounded-2xl shadow-sm sticky top-8">
+                    <h2 id="formTitle" class="text-xl font-bold mb-6 flex items-center">
+                        <i class="fa-solid fa-user-plus mr-2 text-blue-600"></i> Add Student
+                    </h2>
+                    
+                    <form id="studentForm" class="space-y-4">
+                        <input type="hidden" id="editId">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Student Name</label>
+                            <input type="text" id="name" required placeholder="e.g. Ravi Kumar"
+                                class="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Joining Date (DD/MM/YYYY)</label>
+                            <div class="relative">
+                                <input type="text" id="joinDate" required 
+                                    placeholder="DD/MM/YYYY"
+                                    maxlength="10"
+                                    class="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none pl-10">
+                                <i class="fa-solid fa-calendar-days absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1 ml-1">Type numbers: auto-formats</p>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Fees Amount (₹)</label>
+                            <input type="number" id="fees" required placeholder="0.00"
+                                class="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none">
+                        </div>
+                        
+                        <div class="flex gap-2">
+                            <button type="submit" id="submitBtn"
+                                class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-plus" id="btnIcon"></i> <span id="btnText">Add to List</span>
+                            </button>
+                            <button type="button" id="cancelBtn" class="hidden px-4 bg-slate-200 hover:bg-slate-300 text-slate-600 rounded-xl transition-all">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- List Section -->
+            <div class="lg:col-span-2">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">Billing Blocks</h2>
+                    <button id="exportBtn" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-all flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> Export Excel
+                    </button>
+                </div>
+
+                <div id="blocksContainer" class="space-y-6">
+                    <div class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center text-slate-400">
+                        <i class="fa-solid fa-users text-4xl mb-3 block"></i>
+                        No students added yet.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback Message -->
+    <div id="toast" class="fixed bottom-8 right-8 bg-slate-800 text-white px-6 py-3 rounded-xl shadow-2xl transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none z-50">
+        Student added successfully!
+    </div>
+
+    <script>
+        let students = [];
+        let isEditing = false;
+
+        const studentForm = document.getElementById('studentForm');
+        const nameInput = document.getElementById('name');
+        const joinDateInput = document.getElementById('joinDate');
+        const feesInput = document.getElementById('fees');
+        const editIdInput = document.getElementById('editId');
+        const blocksContainer = document.getElementById('blocksContainer');
+        const exportBtn = document.getElementById('exportBtn');
+        const toast = document.getElementById('toast');
+        const submitBtn = document.getElementById('submitBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const btnText = document.getElementById('btnText');
+        const btnIcon = document.getElementById('btnIcon');
+        const formTitle = document.getElementById('formTitle');
+        
+        // Stats elements
+        const statsDashboard = document.getElementById('statsDashboard');
+        const totalStudentsCount = document.getElementById('totalStudentsCount');
+        const daysLogContainer = document.getElementById('daysLogContainer');
+
+        // Keyboard Navigation
+        nameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); joinDateInput.focus(); }
+        });
+
+        joinDateInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); feesInput.focus(); }
+        });
+
+        joinDateInput.addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            if (value.length > 8) value = value.slice(0, 8);
+            let formatted = '';
+            if (value.length > 0) {
+                formatted = value.slice(0, 2);
+                if (value.length > 2) {
+                    formatted += '/' + value.slice(2, 4);
+                    if (value.length > 4) formatted += '/' + value.slice(4, 8);
+                }
+            }
+            e.target.value = formatted;
+        });
+
+        studentForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = nameInput.value;
+            const dateStr = joinDateInput.value; 
+            const fees = feesInput.value;
+
+            const dateParts = dateStr.split('/');
+            if (dateParts.length !== 3 || dateParts[2].length !== 4) {
+                alert("Please enter date in full DD/MM/YYYY format");
+                return;
+            }
+
+            const day = parseInt(dateParts[0]);
+            const month = parseInt(dateParts[1]);
+            const year = parseInt(dateParts[2]);
+
+            if (isNaN(day) || day < 1 || day > 31 || isNaN(month) || month < 1 || month > 12) {
+                alert("Please enter a valid date.");
+                return;
+            }
+
+            if (isEditing) {
+                const id = parseInt(editIdInput.value);
+                const index = students.findIndex(s => s.id === id);
+                if (index !== -1) {
+                    students[index] = {
+                        ...students[index],
+                        name: name,
+                        displayDate: dateStr,
+                        day: day,
+                        fees: parseFloat(fees).toFixed(2)
+                    };
+                }
+                showToast("Entry updated successfully!");
+                resetEditMode();
+            } else {
+                students.push({
+                    id: Date.now(),
+                    name: name,
+                    displayDate: dateStr, 
+                    day: day, 
+                    fees: parseFloat(fees).toFixed(2)
+                });
+                showToast("Student added successfully!");
+                studentForm.reset();
+            }
+
+            renderBlocks();
+            updateStats();
+            setTimeout(() => nameInput.focus(), 10);
+        });
+
+        function updateStats() {
+            if (students.length === 0) {
+                statsDashboard.classList.add('hidden');
+                return;
+            }
+            statsDashboard.classList.remove('hidden');
+            totalStudentsCount.innerText = students.length;
+
+            const countsByDay = students.reduce((acc, s) => {
+                acc[s.day] = (acc[s.day] || 0) + 1;
+                return acc;
+            }, {});
+
+            const sortedDays = Object.keys(countsByDay).sort((a, b) => a - b);
+            daysLogContainer.innerHTML = sortedDays.map(day => `
+                <div class="flex-shrink-0 bg-slate-100 px-4 py-2 rounded-xl text-center min-w-[70px] border border-slate-200">
+                    <div class="text-[10px] text-slate-500 font-bold uppercase">Day ${day}</div>
+                    <div class="text-lg font-black text-blue-700">${countsByDay[day]}</div>
+                </div>
+            `).join('');
+        }
+
+        function showToast(msg) {
+            toast.innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 3000);
+        }
+
+        function renderBlocks() {
+            if (students.length === 0) {
+                blocksContainer.innerHTML = `<div class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center text-slate-400"><i class="fa-solid fa-users text-4xl mb-3 block"></i>No students added yet.</div>`;
+                return;
+            }
+
+            const groups = students.reduce((acc, student) => {
+                if (!acc[student.day]) acc[student.day] = [];
+                acc[student.day].push(student);
+                return acc;
+            }, {});
+
+            blocksContainer.innerHTML = '';
+            const sortedDays = Object.keys(groups).sort((a, b) => a - b);
+
+            sortedDays.forEach(day => {
+                const sortedStudents = groups[day].sort((a, b) => a.name.localeCompare(b.name));
+                const blockDiv = document.createElement('div');
+                blockDiv.className = 'glass-card rounded-2xl shadow-sm overflow-hidden border-l-4 border-l-blue-500 mb-6';
+                
+                let studentsHtml = sortedStudents.map(s => `
+                    <div class="flex justify-between items-center p-4 hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors">
+                        <div>
+                            <span class="font-bold text-slate-800">${s.name}</span>
+                            <span class="text-sm text-slate-500 ml-2">(${s.displayDate}, ₹${s.fees})</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button onclick="editStudent(${s.id})" class="text-slate-300 hover:text-blue-500 transition-colors"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="deleteStudent(${s.id})" class="text-slate-300 hover:text-red-500 transition-colors"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `).join('');
+
+                blockDiv.innerHTML = `
+                    <div class="bg-slate-50/50 px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+                        <h3 class="font-bold text-blue-700 uppercase tracking-wider text-xs">Day ${day}${getOrdinal(day)}</h3>
+                        <span class="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded-full">${sortedStudents.length} Students</span>
+                    </div>
+                    <div>${studentsHtml}</div>
+                `;
+                blocksContainer.appendChild(blockDiv);
+            });
+        }
+
+        function deleteStudent(id) {
+            if (isEditing && parseInt(editIdInput.value) === id) resetEditMode();
+            students = students.filter(s => s.id !== id);
+            renderBlocks();
+            updateStats();
+        }
+
+        function editStudent(id) {
+            const student = students.find(s => s.id === id);
+            if (!student) return;
+            isEditing = true;
+            editIdInput.value = student.id;
+            nameInput.value = student.name;
+            joinDateInput.value = student.displayDate;
+            feesInput.value = student.fees;
+            formTitle.innerHTML = `<i class="fa-solid fa-pen mr-2 text-orange-500"></i> Edit Student`;
+            btnText.innerText = "Update Entry";
+            btnIcon.className = "fa-solid fa-check";
+            submitBtn.classList.replace('bg-blue-600', 'bg-orange-500');
+            submitBtn.classList.replace('hover:bg-blue-700', 'hover:bg-orange-600');
+            cancelBtn.classList.remove('hidden');
+            nameInput.focus();
+        }
+
+        function resetEditMode() {
+            isEditing = false;
+            editIdInput.value = "";
+            studentForm.reset();
+            formTitle.innerHTML = `<i class="fa-solid fa-user-plus mr-2 text-blue-600"></i> Add Student`;
+            btnText.innerText = "Add to List";
+            btnIcon.className = "fa-solid fa-plus";
+            submitBtn.classList.replace('bg-orange-500', 'bg-blue-600');
+            submitBtn.classList.replace('hover:bg-orange-600', 'hover:bg-blue-700');
+            cancelBtn.classList.add('hidden');
+        }
+
+        cancelBtn.addEventListener('click', resetEditMode);
+        function getOrdinal(n) {
+            let s = ["th", "st", "nd", "rd"], v = n % 100;
+            return (s[(v - 20) % 10] || s[v] || s[0]);
+        }
+
+        // --- NEW EXCEL EXPORT LOGIC ---
+        exportBtn.addEventListener('click', () => {
+            if (students.length === 0) {
+                alert("Add some students first!");
+                return;
+            }
+
+            const workbook = XLSX.utils.book_new();
+            
+            // To calculate "Total S.No", we sort the entire master list 
+            // by billing day then alphabetical name first.
+            const allSorted = [...students].sort((a, b) => {
+                if (a.day !== b.day) return a.day - b.day;
+                return a.name.localeCompare(b.name);
+            });
+
+            // Grouping logic
+            const groups = allSorted.reduce((acc, student) => {
+                if (!acc[student.day]) acc[student.day] = [];
+                acc[student.day].push(student);
+                return acc;
+            }, {});
+
+            const sortedDays = Object.keys(groups).sort((a, b) => a - b);
+            const excelData = [
+                ["STUDENT SUBSCRIPTION REPORT", "", "", "", ""],
+                ["Generated on:", new Date().toLocaleDateString('en-GB'), "", "", ""],
+                ["", "", "", "", ""]
+            ];
+
+            let globalCounter = 1;
+
+            sortedDays.forEach(day => {
+                // Section Header
+                excelData.push([`BILLING DAY: ${day}${getOrdinal(day)}`, "", "", "", ""]);
+                
+                // Column Headers
+                excelData.push(["Total S.No", "Block S.No", "Student Name", "Joining Date", "Fees Amount"]);
+                
+                let blockCounter = 1;
+                groups[day].forEach(s => {
+                    excelData.push([
+                        globalCounter++,    // Total S.No (Overall position)
+                        blockCounter++,     // Block S.No (Position in this day)
+                        s.name, 
+                        s.displayDate, 
+                        `₹${s.fees}`
+                    ]);
+                });
+                
+                excelData.push(["", "", "", "", ""]); // Spacer
+            });
+
+            const worksheet = XLSX.utils.aoa_to_sheet(excelData);
+
+            // Column Widths
+            worksheet['!cols'] = [
+                {wch: 12}, // Total S.No
+                {wch: 12}, // Block S.No
+                {wch: 35}, // Student Name
+                {wch: 20}, // Joining Date
+                {wch: 15}  // Fees
+            ];
+
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Subscriptions");
+            XLSX.writeFile(workbook, "Subscription_Report_" + new Date().toLocaleDateString('en-GB').replace(/\//g, '-') + ".xlsx");
+        });
+
+        window.onload = () => nameInput.focus();
+    </script>
+</body>
+</html>
